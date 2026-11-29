@@ -436,6 +436,7 @@ print(', '.join(drift) if drift else 'configuration drift detected')
 Read `framework.update.available`, `framework.update.declined`, and `framework.installed_version` from pre-loaded state. Apply the version-aware decline rule (Gap #1 #8, locked in `scratch/v3-upgrade-assessment-2026-05-11/DECISIONS.md`):
 
 - `available` is null → no offer.
+- `available` is not newer than the running plugin version (from `${CLAUDE_PLUGIN_ROOT}/package.json`, falling back to `installed_version`) → no offer. The recorded value is refreshed at most once a day and per project, so it can be older than a plugin installed since.
 - `available` is a prerelease (`-beta`/`-rc`/`-alpha`) while the installed version is not → no offer, ever (ISSUE-248: stable installs are never prompted with prerelease versions, regardless of what an older hook wrote to state).
 - `available` is non-null (minor, patch, or major bump):
   - `declined` is null/missing/false → prompt.
@@ -443,9 +444,10 @@ Read `framework.update.available`, `framework.update.declined`, and `framework.i
   - `declined` is a version string → prompt only if `major(available) > major(declined)`. Otherwise silent. A decline silences every later release in its own major: installed 4.5.3 with `declined: 5.0.0` stays silent for 5.0.0 and 5.1.0, and prompts again for 6.0.0. An undeclined major bump always prompts.
 
 ```bash
-python3 - .sweetclaude/state/sweetclaude.yaml << 'PY'
-import sys, yaml, re
+python3 - .sweetclaude/state/sweetclaude.yaml "${CLAUDE_PLUGIN_ROOT}/package.json" << 'PY'
+import sys, yaml, re, json
 path = sys.argv[1]
+package_json = sys.argv[2] if len(sys.argv) > 2 else ""
 with open(path) as f: d = yaml.safe_load(f) or {}
 fw = d.get("framework") or {}
 installed = (fw.get("installed_version") or "").lstrip("v")
@@ -461,7 +463,20 @@ def major(v):
 def is_prerelease(v):
     return bool(re.search(r"-(?:beta|rc|alpha)", str(v or ""), re.IGNORECASE))
 
+def semver_key(v):
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", str(v or "").lstrip("v"))
+    return tuple(int(p) for p in m.groups()) + (0 if is_prerelease(v) else 1,) if m else None
+
+try:
+    running = str(json.load(open(package_json)).get("version") or "").lstrip("v")
+except Exception:
+    running = ""
+
 if not available:
+    print("DECISION=silent"); sys.exit()
+current_key = semver_key(running) or semver_key(installed)
+available_key = semver_key(available)
+if current_key and available_key and available_key <= current_key:
     print("DECISION=silent"); sys.exit()
 # ISSUE-248: never prompt a stable install with a prerelease version, no
 # matter what an older health-check hook left in framework.update.available.
