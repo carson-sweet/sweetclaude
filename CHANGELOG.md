@@ -4,6 +4,14 @@ All notable changes to SweetClaude are documented here. SweetClaude ships on the
 
 ---
 
+## [5.1.5] — 2026-11-29
+
+### Fixed — older version offered as an update
+
+A project could offer an older SweetClaude version as an update, for example offering 5.1.3 to a user already running 5.1.4. The session start offer used the version last recorded in the project's state, which is refreshed at most once a day and only for that project, without checking it against the running plugin. After installing a newer version through Claude Code's plugin manager or from another project, the stale recorded version was offered. SweetClaude now offers an update only when the recorded version is newer than the plugin that is running. No action is needed.
+
+---
+
 ## [5.1.4] — 2026-11-26
 
 ### Changed — project-local installation guidance
