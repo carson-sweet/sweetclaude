@@ -7,6 +7,7 @@ undetected from 2026-06-21 to 2026-07-13). These tests pin the PR-time gate.
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "test.yml"
@@ -108,6 +109,18 @@ def test_release_workflow_reruns_docs_claims_check_at_tag_time():
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
     assert "scripts/docs_claims_check.py" in text, (
         "the tagged commit's docs must be re-checked at release time"
+    )
+
+
+@pytest.mark.parametrize(
+    "workflow",
+    sorted((Path(__file__).parents[1] / ".github" / "workflows").glob("*.yml")),
+    ids=lambda p: p.name,
+)
+def test_workflow_files_are_valid_yaml(workflow):
+    data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    assert isinstance(data, dict) and "jobs" in data, (
+        f"{workflow.name} must be valid YAML with a jobs section"
     )
 
 
