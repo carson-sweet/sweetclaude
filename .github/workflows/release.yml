@@ -69,14 +69,10 @@ jobs:
             *-beta*|*-rc*|*-alpha*) prerelease=(--prerelease) ;;
           esac
 
-          behavioral_note="## Behavioral evidence
-
-No routing report is recorded in this repository; the paid suites did not run for this release."
-          latest_routing="$(ls -1 docs/testing/behavioral-e2e/routing-*.json 2>/dev/null | sort | tail -1)"
+          printf -v behavioral_note "## Behavioral evidence\n\nNo routing report is recorded in this repository; the paid suites did not run for this release."
+          latest_routing="$(find docs/testing/behavioral-e2e -name 'routing-*.json' 2>/dev/null | sort | tail -1)"
           if [ -n "$latest_routing" ]; then
-            behavioral_note="## Behavioral evidence
-
-Most recent recorded routing report: \`$latest_routing\` (its model and tier are recorded in the file). Reports are not tied to a release; run .github/workflows/behavioral.yml for this version's evidence.""
+            printf -v behavioral_note "## Behavioral evidence\n\nMost recent recorded routing report: \`%s\` (its model and tier are recorded in the file). Reports are not tied to a release; run .github/workflows/behavioral.yml for current evidence." "$latest_routing"
           fi
           notes="$(printf '%s\n\n%s' "$notes" "$behavioral_note")"
           printf '%s\n' "$notes" > "$RUNNER_TEMP/notes.md"
