@@ -154,6 +154,16 @@ def test_behavioral_workflow_permissions_least_privilege():
     )
 
 
+def test_behavioral_workflow_installs_python_dependencies():
+    text = BEHAVIORAL_WORKFLOW.read_text(encoding="utf-8")
+    assert re.search(r"pip install[^\n]*\bpyyaml\b", text), (
+        "routing_behavior.py imports yaml — the workflow must install PyYAML"
+    )
+    assert re.search(r"pip install[^\n]*\bopenai\b", text), (
+        "the judged tier needs the openai backend"
+    )
+
+
 def test_behavioral_workflow_fails_closed_without_api_key():
     text = BEHAVIORAL_WORKFLOW.read_text(encoding="utf-8")
     assert "secrets.ANTHROPIC_API_KEY" in text, (
