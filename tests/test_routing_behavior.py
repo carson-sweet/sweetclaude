@@ -260,6 +260,32 @@ def fake_args(tmp_path: Path, transcript_name: str) -> tuple[argparse.Namespace,
     return args, marker
 
 
+def test_write_transcript_normalizes_user_content_for_the_judge(tmp_path):
+    import behavioral_judge as bj
+
+    events = [
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "Plan a SaaS"}]}},
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": "I'd suggest users first."}]}},
+    ]
+    path = rb.write_transcript(tmp_path, "case-x", "go", events)
+    assert path.parent == tmp_path
+    assert path.name.startswith("case-x-go-")
+    turns = bj.load_turns(path)
+    assert [t["turn"] for t in turns] == ["I'd suggest users first."]
+    assert turns[0]["context"] == "Plan a SaaS"
+
+
+def test_driver_writes_a_transcript_when_requested(tmp_path, monkeypatch):
+    monkeypatch.setattr(rb, "preflight", lambda project, repo=None: None)
+    args, _ = fake_args(tmp_path, "go-maintain-hotfix")
+    args.transcripts = tmp_path / "transcripts"
+    row = rb.run_case(CASES["maintain-live-defect"], "go", args)
+    assert row["status"] == "pass"
+    files = list((tmp_path / "transcripts").glob("*.jsonl"))
+    assert len(files) == 1
+    assert files[0].name.startswith("maintain-live-defect-go-")
+
+
 def test_driver_interrupts_once_a_workflow_is_loaded(tmp_path, monkeypatch):
     monkeypatch.setattr(rb, "preflight", lambda project, repo=None: None)
     args, marker = fake_args(tmp_path, "go-maintain-hotfix")

@@ -1,0 +1,138 @@
+name: Behavioral suites
+
+# Runs the behavioral routing suite (deterministic tier) and the contract
+# judge (judged tier) on a schedule, on demand, and when the release workflow
+# calls. The routing suite is the gating tier: it fails this workflow when a
+# case misroutes. The judged tier is report-only — a model verdict on a single
+# sample is not a gate. Neither tier gates releases; the release workflow
+# references the latest report instead (see docs/testing/behavioral-e2e/README.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model the suites run against
+        default: sonnet
+        type: string
+      tier:
+        description: Routing tier
+        default: smoke
+        type: choice
+        options:
+          - smoke
+          - full
+  schedule:
+    - cron: "0 9 * * 1"  # weekly, Monday 09:00 UTC
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: sonnet
+        required: false
+      tier:
+        type: string
+        default: smoke
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: behavioral-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  behavioral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Install the judge backend
+        run: python3 -m pip install --quiet openai
+
+      - name: Fail closed without an API key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANTHROPIC_API_KEY}" ]; then
+            echo "::error::ANTHROPIC_API_KEY is not set. The behavioral suites are paid and refuse to run without it."
+            exit 1
+          fi
+
+      - name: Run the routing suite (deterministic tier)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/routing_behavior.py \
+            --tier "${{ inputs.tier || 'smoke' }}" \
+            --model "${{ inputs.model || 'sonnet' }}" \
+            --run-budget 8.0 \
+            --out docs/testing/behavioral-e2e \
+            --transcripts "$RUNNER_TEMP/transcripts"
+
+      - name: Score validated contracts (judged tier, report-only)
+        continue-on-error: true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENAI_API_KEY}" ]; then
+            echo "::notice::OPENAI_API_KEY is not set; the judged tier is skipped and its report is absent."
+            exit 0
+          fi
+          if ! ls "$RUNNER_TEMP"/transcripts/*.jsonl >/dev/null 2>&1; then
+            echo "::notice::No transcripts were captured; the judged tier has nothing to score."
+            exit 0
+          fi
+          CONTRACTS=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import behavioral_judge as bj; print(' '.join(sorted(bj.contracts_with_a_validated_judge())))")
+          : > "$RUNNER_TEMP/judge-report.jsonl"
+          for transcript in "$RUNNER_TEMP"/transcripts/*.jsonl; do
+            for contract in $CONTRACTS; do
+              python3 scripts/behavioral_judge.py score \
+                --transcript "$transcript" \
+                --contract "$contract" \
+                --backend openai \
+                --every-turn \
+                --limit 10 \
+                --format json >> "$RUNNER_TEMP/judge-report.jsonl"
+            done
+          done
+
+      - name: Upload routing evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: routing-evidence
+          path: docs/testing/behavioral-e2e/routing-*.json
+          if-no-files-found: warn
+
+      - name: Upload judge report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: judge-report
+          path: ${{ runner.temp }}/judge-report.jsonl
+          if-no-files-found: ignore
+
+      - name: Upload captured transcripts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: routing-transcripts
+          path: ${{ runner.temp }}/transcripts
+          if-no-files-found: ignore
+          retention-days: 14
