@@ -59,8 +59,8 @@ jobs:
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
 
-      - name: Install the judge backend
-        run: python3 -m pip install --quiet openai
+      - name: Install Python dependencies
+        run: python3 -m pip install --quiet pyyaml openai
 
       - name: Fail closed without an API key
         env:
