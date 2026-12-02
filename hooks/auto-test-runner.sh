@@ -5,62 +5,41 @@
 
 HOOK_IO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/hook_io.py"
 INPUT=$(cat)
-hook_field() { printf '%s' "$INPUT" | python3 "$HOOK_IO" field "$1"; }
-
-FILE=$(hook_field tool_input.file_path)
-TOOL=$(hook_field tool_name)
+source "$(dirname "$HOOK_IO")/context.sh"
+sc_load_context
 
 # Only trigger on Write and Edit
-if [[ "$TOOL" != "Write" && "$TOOL" != "Edit" ]]; then
+if [[ "$SC_TOOL_NAME" != "Write" && "$SC_TOOL_NAME" != "Edit" ]]; then
   exit 0
 fi
-
-# Find project root
-PROJECT_DIR=$(printf '%s' "$INPUT" | python3 "$HOOK_IO" project-dir)
-
-# Resolve state directory — .sweetclaude/ first, legacy fallback
-STATE_DIR=""
-if [ -d "$PROJECT_DIR/.sweetclaude/state" ]; then
-  STATE_DIR="$PROJECT_DIR/.sweetclaude/state"
-elif [ -d "${PROJECT_DIR}-sweetclaude/state" ]; then
-  STATE_DIR="${PROJECT_DIR}-sweetclaude/state"
-fi
-
-if [ -z "$STATE_DIR" ]; then
-  exit 0
-fi
-
-PHASE_FILE="${STATE_DIR}/phase.yaml"
-SC_YAML="${STATE_DIR}/sweetclaude.yaml"
-PROJECT_CONFIG="${STATE_DIR}/project.yaml"
 
 # No state at all — skip
-if [ ! -f "$PHASE_FILE" ] && [ ! -f "$SC_YAML" ]; then
+if [ -z "$SC_STATE_DIR" ]; then
+  exit 0
+fi
+if [ -z "$SC_YAML" ] && [ -z "$PHASE_FILE" ]; then
+  exit 0
+fi
+
+# A state file exists but PyYAML cannot read it — the old tdd-state call
+# exited non-zero here and the hook stayed out of the way.
+if [ "$SC_YAML_AVAILABLE" != "1" ]; then
   exit 0
 fi
 
 # Only run during implementation phase, tdd_phase = implementing
-TDD_STATE=$(python3 "$HOOK_IO" tdd-state "$SC_YAML" "$PHASE_FILE" 2>/dev/null) || exit 0
-PHASE=$(printf '%s' "$TDD_STATE" | sed -n '1p')
-TDD_PHASE=$(printf '%s' "$TDD_STATE" | sed -n '2p')
-
 if [[ "$PHASE" != "implement" && "$PHASE" != "IMPLEMENT" ]] || [[ "$TDD_PHASE" != "implementing" ]]; then
   exit 0
 fi
 
 # Run only when a project source file changed: not tests, docs, config or files outside the project
-if ! printf '%s' "$INPUT" | python3 "$HOOK_IO" is-source-file "$FILE"; then
+if [ "$SC_IS_SOURCE_FILE" != "1" ]; then
   exit 0
 fi
 
 # An explicit test command in project config wins; otherwise detect one from the project
-TEST_CMD=""
-if [ -f "$PROJECT_CONFIG" ]; then
-  TEST_CMD=$(python3 "$HOOK_IO" configured-test-command "$PROJECT_CONFIG")
-fi
-if [ -z "$TEST_CMD" ]; then
-  TEST_CMD=$(python3 "$HOOK_IO" detect-test-command "$PROJECT_DIR")
-fi
+PROJECT_CONFIG="$SC_STATE_DIR/project.yaml"
+TEST_CMD=$(python3 "$HOOK_IO" test-command "$SC_PROJECT_DIR" "$PROJECT_CONFIG")
 
 if [ -z "$TEST_CMD" ]; then
   exit 0
@@ -72,6 +51,6 @@ case "$TIMEOUT_SECONDS" in
 esac
 
 # Run tests under a bound and report a failing or timed-out run as additionalContext
-python3 "$HOOK_IO" run-tests "$PROJECT_DIR" "$TEST_CMD" "$TIMEOUT_SECONDS"
+python3 "$HOOK_IO" run-tests "$SC_PROJECT_DIR" "$TEST_CMD" "$TIMEOUT_SECONDS"
 
 exit 0

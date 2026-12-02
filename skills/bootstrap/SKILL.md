@@ -468,7 +468,8 @@ def semver_key(v):
     return tuple(int(p) for p in m.groups()) + (0 if is_prerelease(v) else 1,) if m else None
 
 try:
-    running = str(json.load(open(package_json)).get("version") or "").lstrip("v")
+    with open(package_json) as fh:
+        running = str(json.load(fh).get("version") or "").lstrip("v")
 except Exception:
     running = ""
 

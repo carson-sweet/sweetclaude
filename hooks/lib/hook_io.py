@@ -426,6 +426,97 @@ def tdd_state(sc_yaml: str, phase_yaml: str) -> tuple[str, str, list[str]]:
     return str(phase), str(tdd), released
 
 
+def hook_context(data: dict) -> dict:
+    """Everything a hook needs about the project and this tool call, in one call.
+
+    Replaces the per-hook sequence of field, project-dir, state-file and
+    tdd-state lookups. State resolution keeps the legacy fallback the older
+    hooks use, and a missing PyYAML falls back to the phase.yaml grep the
+    prewrite guardian has always used.
+    """
+    project = project_dir(data)
+    tool = str(data.get("tool_name") or "")
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    target = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+    rel = relative_path(target, project) if target else ""
+
+    state_dir = ""
+    for candidate in (os.path.join(project, ".sweetclaude", "state"), f"{project}-sweetclaude/state"):
+        if os.path.isdir(candidate):
+            state_dir = candidate
+            break
+    sc_yaml = os.path.join(state_dir, "sweetclaude.yaml") if state_dir else ""
+    phase_file = os.path.join(state_dir, "phase.yaml") if state_dir else ""
+    if sc_yaml and not os.path.isfile(sc_yaml):
+        sc_yaml = ""
+    if phase_file and not os.path.isfile(phase_file):
+        phase_file = ""
+
+    phase = ""
+    tdd = ""
+    released: list[str] = []
+    yaml_available = True
+    try:
+        phase, tdd, released = tdd_state(sc_yaml, phase_file)
+    except ImportError:
+        yaml_available = False
+        if phase_file:
+            try:
+                with open(phase_file, encoding="utf-8", errors="replace") as handle:
+                    for line in handle:
+                        match = re.match(r"^phase:\s*(\S+)", line)
+                        if match:
+                            phase = match.group(1).strip("'\"").lower()
+                            break
+            except OSError:
+                pass
+
+    jw_locked: bool | None = False
+    jw_path = os.path.join(project, ".sweetclaude", "state", "john-wick.yaml")
+    if os.path.isfile(jw_path):
+        jw_locked = None
+        try:
+            import yaml
+            with open(jw_path, encoding="utf-8") as handle:
+                jw_state = yaml.safe_load(handle) or {}
+            locked = jw_state.get("locked_test_files") or []
+            target_real = os.path.realpath(os.path.abspath(target)) if target else ""
+            resolved = [
+                os.path.realpath(path if os.path.isabs(path) else os.path.join(project, path))
+                for path in locked
+            ]
+            jw_locked = bool(target_real) and target_real in resolved
+        except Exception:
+            jw_locked = None
+
+    return {
+        "project_dir": project,
+        "tool_name": tool,
+        "file_path": target,
+        "rel_path": rel,
+        "state_dir": state_dir,
+        "sc_yaml": sc_yaml,
+        "phase_file": phase_file,
+        "phase": phase,
+        "tdd_phase": tdd,
+        "released_files": released,
+        "guardian_enabled": bool(state_dir) and os.path.isfile(os.path.join(state_dir, "guardian-enabled")),
+        "yaml_available": yaml_available,
+        "is_source_file": bool(rel) and is_source_file(rel),
+        "is_git_commit": is_git_commit(str(tool_input.get("command") or "")),
+        "preflight_exempt": preflight_exempt(data),
+        "john_wick_locked": jw_locked,
+    }
+
+
+def test_command(project: str, config_path: str) -> str:
+    if config_path and os.path.isfile(config_path):
+        configured = configured_test_command(config_path)
+        if configured:
+            return configured
+    return detect_test_command(project)
+
+
 PYTEST_SECTIONS = {
     "pyproject.toml": re.compile(r"^\s*\[tool\.pytest(\.|\])", re.MULTILINE),
     "setup.cfg": re.compile(r"^\s*\[(tool:)?pytest\]", re.MULTILINE),
@@ -847,6 +938,22 @@ def main(argv: list[str]) -> int:
     if command == "rel-path" and len(argv) == 2:
         sys.stdout.write(relative_path(argv[1], project_dir(read_input())))
         return 0
+    if command == "hook-context":
+        ctx = hook_context(read_input())
+        for key in ("project_dir", "tool_name", "file_path", "rel_path", "state_dir",
+                    "sc_yaml", "phase_file", "phase", "tdd_phase"):
+            sys.stdout.write(f"{key}={ctx[key]}\n")
+        for key in ("guardian_enabled", "yaml_available", "is_source_file",
+                    "is_git_commit", "preflight_exempt"):
+            sys.stdout.write(f"{key}={1 if ctx[key] else 0}\n")
+        jw = ctx["john_wick_locked"]
+        sys.stdout.write(f"john_wick_locked={'unknown' if jw is None else (1 if jw else 0)}\n")
+        for item in ctx["released_files"]:
+            sys.stdout.write(f"released={item}\n")
+        return 0
+    if command == "test-command" and len(argv) == 3:
+        sys.stdout.write(test_command(argv[1], argv[2]))
+        return 0
     if command == "is-git-commit":
         return 0 if is_git_commit(get_field(read_input(), "tool_input.command")) else 1
     if command == "flag-root" and len(argv) == 2:
@@ -887,7 +994,7 @@ def main(argv: list[str]) -> int:
         if reason:
             emit(deny_output(reason))
         return 0
-    sys.stderr.write("usage: hook_io.py field|project-dir|deny|allow|context|block|rel-path|flag-root|run-tests|wip-limit|test-targets|tdd-state|detect-test-command|configured-test-command|is-source-file|preflight-exempt|tdd-commit-gate\n")
+    sys.stderr.write("usage: hook_io.py field|project-dir|deny|allow|context|block|rel-path|flag-root|run-tests|wip-limit|test-targets|tdd-state|detect-test-command|configured-test-command|test-command|is-source-file|preflight-exempt|tdd-commit-gate|hook-context\n")
     return 2
 
 

@@ -370,7 +370,34 @@ def run_case(case: dict[str, Any], entry: str, args: argparse.Namespace) -> dict
     status, detail = classify(case, trace, str(args.repo))
     if status == "harness-error" and not trace.finished and time.monotonic() >= started + args.timeout:
         detail = f"timed out after {args.timeout}s; {detail}"
+    transcripts = getattr(args, "transcripts", None)
+    if transcripts and events:
+        write_transcript(Path(transcripts), case["id"], entry, events)
     return record(case, entry, status, detail, trace.cost_usd, events, started)
+
+
+def write_transcript(directory: Path, case_id: str, entry: str, events: list[dict[str, Any]]) -> Path:
+    """Write a run's stream-json events as a transcript the behavioral judge can score.
+
+    The driver sends the prompt as list-content, but the judge treats only
+    string-content user records as human messages. Normalizing that one record
+    keeps the prompt text identical while making the transcript readable.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    path = directory / f"{case_id}-{entry}-{stamp}.jsonl"
+    with path.open("w", encoding="utf-8") as handle:
+        for event in events:
+            if event.get("type") == "user":
+                content = event.get("message", {}).get("content")
+                if isinstance(content, list):
+                    text = "".join(
+                        block.get("text", "") for block in content
+                        if isinstance(block, dict) and block.get("type") == "text"
+                    )
+                    event = {**event, "message": {**event["message"], "content": text}}
+            handle.write(json.dumps(event) + "\n")
+    return path
 
 
 def record(case: dict[str, Any], entry: str, status: str, detail: str, cost: float | None, events: list[dict[str, Any]], started: float) -> dict[str, Any]:
@@ -449,6 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=ROOT)
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--out", type=Path, default=RESULTS)
+    parser.add_argument("--transcripts", type=Path, default=None, help="directory for per-run session transcripts the behavioral judge can score")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-diagnose", dest="diagnose", action="store_false", help="do not re-run go failures through the category command")
     args = parser.parse_args(argv)

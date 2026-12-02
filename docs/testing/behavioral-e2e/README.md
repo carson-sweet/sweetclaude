@@ -1,8 +1,8 @@
 # Behavioral Routing Suite
 
-**Version:** 2.1.0
+**Version:** 2.2.0
 
-**Date:** 2026-10-23
+**Date:** 2026-12-01
 
 This suite checks that a plain-language request reaches the right Tier 1 category and the right Tier 2 workflow. It does not check what the workflow does after it loads.
 
@@ -61,3 +61,15 @@ The defaults are: Bash allowed in the throwaway fixture with Write, Edit and Not
 Run the full tier before and after any change to skill descriptions, `find-skill`, or an INDEX file, and compare which cases flip. A run with no decision it could change should not happen.
 
 The suite is not a release gate. The release gate was removed in `b4611e60`.
+
+## CI
+
+`.github/workflows/behavioral.yml` runs both tiers on a weekly schedule (Monday 09:00 UTC), on demand through `workflow_dispatch`, and through `workflow_call` from the release workflow. It takes a model input and a routing tier (`smoke` by default, `full` on demand). Reports are tagged by model version: the routing evidence JSON records the model and tier, and the workflow uploads it as an artifact named for the run.
+
+The **deterministic tier** is the routing suite. It gates the behavioral workflow: a misroute fails the run. It does not gate releases.
+
+The **judged tier** scores the transcripts the routing run captures (`--transcripts`) against every contract with a validated judge, using `scripts/behavioral_judge.py score --backend openai --every-turn`. It is report-only (`continue-on-error`): a model verdict on one sample is not a gate, and a missing `OPENAI_API_KEY` skips it with a notice rather than failing.
+
+Both tiers are paid. The workflow fails closed with a clear error when `ANTHROPIC_API_KEY` is absent, passes `--run-budget 8.0` to the routing driver, and caps the job at 30 minutes. Artifacts: `routing-evidence` (the JSON report), `judge-report` (per-contract verdicts), and `routing-transcripts` (the scored sessions, 14-day retention).
+
+The release workflow references the latest report in `docs/testing/behavioral-e2e/` and states when none exists, so a release never implies behavioral coverage it does not have.

@@ -7,48 +7,30 @@
 
 HOOK_IO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/hook_io.py"
 INPUT=$(cat)
-hook_field() { printf '%s' "$INPUT" | python3 "$HOOK_IO" field "$1"; }
-
-FILE=$(hook_field tool_input.file_path)
-TOOL=$(hook_field tool_name)
+source "$(dirname "$HOOK_IO")/context.sh"
+sc_load_context
 
 # Only check Write and Edit
-if [[ "$TOOL" != "Write" && "$TOOL" != "Edit" ]]; then
+if [[ "$SC_TOOL_NAME" != "Write" && "$SC_TOOL_NAME" != "Edit" ]]; then
   exit 0
 fi
 
-# Find project root
-PROJECT_DIR=$(printf '%s' "$INPUT" | python3 "$HOOK_IO" project-dir)
-
-STATE_DIR="$PROJECT_DIR/.sweetclaude/state"
-GUARDIAN_FLAG="$STATE_DIR/guardian-enabled"
-
-# Guardian not enabled — allow
-if [ ! -f "$GUARDIAN_FLAG" ]; then
-  exit 0
-fi
-
-# Resolve the phase from sweetclaude.yaml (canonical), falling back to the
-# phase.yaml mirror. No phase recorded — allow.
-SC_YAML="$STATE_DIR/sweetclaude.yaml"
-PHASE_FILE="$STATE_DIR/phase.yaml"
-[ -f "$SC_YAML" ] || SC_YAML=""
-[ -f "$PHASE_FILE" ] || PHASE_FILE=""
+# No state files — SweetClaude isn't active, allow
 if [ -z "$SC_YAML" ] && [ -z "$PHASE_FILE" ]; then
   exit 0
 fi
 
-PHASE=""
-if TDD_STATE=$(python3 "$HOOK_IO" tdd-state "$SC_YAML" "$PHASE_FILE" 2>/dev/null); then
-  PHASE=$(printf '%s\n' "$TDD_STATE" | sed -n '1p' | tr '[:upper:]' '[:lower:]')
-elif [ -n "$PHASE_FILE" ]; then
-  PHASE=$(grep "^phase:" "$PHASE_FILE" 2>/dev/null | awk '{print $2}' | tr '[:upper:]' '[:lower:]')
-fi
-if [[ "$PHASE" != "implement" ]]; then
+# Guardian not enabled — allow
+if [ "$SC_GUARDIAN_ENABLED" != "1" ]; then
   exit 0
 fi
 
-REL_FILE=$(printf '%s' "$INPUT" | python3 "$HOOK_IO" rel-path "$FILE")
+PHASE_LC=$(printf '%s' "$PHASE" | tr '[:upper:]' '[:lower:]')
+if [[ "$PHASE_LC" != "implement" ]]; then
+  exit 0
+fi
+
+REL_FILE="$SC_REL_PATH"
 
 # A file outside the project is not this project's source — allow
 case "$REL_FILE" in
@@ -68,7 +50,7 @@ for pattern in "${TEST_PATTERNS[@]}"; do
 done
 
 # Determine if target file is a non-code file — allow configs, docs, yaml, json, md, sh, etc.
-BASENAME="${FILE##*/}"
+BASENAME="${SC_FILE_PATH##*/}"
 if [[ "$BASENAME" == *.* ]]; then
   EXT="${BASENAME##*.}"
 else
@@ -99,7 +81,7 @@ for path in "${NON_CODE_PATHS[@]}"; do
 done
 
 # Check for test evidence: session-guardian.json has test_files_written entries
-SESSION_FILE="$STATE_DIR/session-guardian.json"
+SESSION_FILE="$SC_STATE_DIR/session-guardian.json"
 if [ -f "$SESSION_FILE" ]; then
   TEST_COUNT=$(jq '.test_files_written | length' "$SESSION_FILE" 2>/dev/null)
   if [ -n "$TEST_COUNT" ] && [ "$TEST_COUNT" -gt 0 ]; then
@@ -108,7 +90,7 @@ if [ -f "$SESSION_FILE" ]; then
 fi
 
 # Check for test evidence: git status shows new/modified test files this session
-if git -C "$PROJECT_DIR" status --porcelain --untracked-files=all 2>/dev/null | \
+if git -C "$SC_PROJECT_DIR" status --porcelain --untracked-files=all 2>/dev/null | \
    awk '{print $NF}' | \
    grep -qE "((test|spec)\.|(^|/)(test|spec)_[^/]*\.)(js|ts|py|rb|go|java|rs|cpp|c|cs|swift|kt|php|sh)$"; then
   exit 0

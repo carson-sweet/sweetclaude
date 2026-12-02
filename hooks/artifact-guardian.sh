@@ -5,25 +5,20 @@
 
 HOOK_IO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/hook_io.py"
 INPUT=$(cat)
-hook_field() { printf '%s' "$INPUT" | python3 "$HOOK_IO" field "$1"; }
-
-TOOL=$(hook_field tool_name)
+source "$(dirname "$HOOK_IO")/context.sh"
+sc_load_context
 
 # Only check Bash tool calls
-if [[ "$TOOL" != "Bash" ]]; then
+if [[ "$SC_TOOL_NAME" != "Bash" ]]; then
   exit 0
 fi
-
-COMMAND=$(hook_field tool_input.command)
 
 # Only check git commit commands
-if ! printf '%s' "$INPUT" | python3 "$HOOK_IO" is-git-commit; then
+if [ "$SC_IS_GIT_COMMIT" != "1" ]; then
   exit 0
 fi
 
-# Find project root
-PROJECT_DIR=$(printf '%s' "$INPUT" | python3 "$HOOK_IO" project-dir)
-
+PROJECT_DIR="$SC_PROJECT_DIR"
 STATE_DIR="$PROJECT_DIR/.sweetclaude/state"
 GUARDIAN_FLAG="$STATE_DIR/guardian-enabled"
 
@@ -33,17 +28,17 @@ if [ ! -f "$GUARDIAN_FLAG" ]; then
 fi
 
 # Read phase from sweetclaude.yaml (v3) or phase.yaml (v2 fallback)
-SC_YAML="$STATE_DIR/sweetclaude.yaml"
-PHASE_FILE="$STATE_DIR/phase.yaml"
+SC_YAML_LOCAL="$STATE_DIR/sweetclaude.yaml"
+PHASE_FILE_LOCAL="$STATE_DIR/phase.yaml"
 
-if [ -f "$SC_YAML" ]; then
+if [ -f "$SC_YAML_LOCAL" ]; then
   PHASE=$(python3 -c "
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1])) or {}
 print((d.get('work',{}).get('active',{}).get('phase') or '').lower())
-" "$SC_YAML" 2>/dev/null)
-elif [ -f "$PHASE_FILE" ]; then
-  PHASE=$(grep "^phase:" "$PHASE_FILE" 2>/dev/null | awk '{print $2}' | tr '[:upper:]' '[:lower:]')
+" "$SC_YAML_LOCAL" 2>/dev/null)
+elif [ -f "$PHASE_FILE_LOCAL" ]; then
+  PHASE=$(grep "^phase:" "$PHASE_FILE_LOCAL" 2>/dev/null | awk '{print $2}' | tr '[:upper:]' '[:lower:]')
 else
   exit 0
 fi
