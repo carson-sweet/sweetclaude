@@ -90,6 +90,8 @@ These areas touch shared infrastructure and are higher-risk:
 
 Don't start here unless you've already contributed to the simpler skill surface and understand how the state schema works.
 
+If you are working toward reviewing these areas, start with the maintainer on-ramp: `docs/design/maintainer-on-ramp.md`. It maps the hook system, migration registry, and orchestration layer, names their invariants and guarding tests, and gives a first-review checklist.
+
 ---
 
 ## Running the Test Suite
