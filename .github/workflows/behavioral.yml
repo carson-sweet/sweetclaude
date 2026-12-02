@@ -108,7 +108,9 @@ jobs:
                 --backend openai \
                 --every-turn \
                 --limit 10 \
-                --format json >> "$RUNNER_TEMP/judge-report.jsonl"
+                --format json \
+                | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)))' \
+                >> "$RUNNER_TEMP/judge-report.jsonl"
             done
           done
 

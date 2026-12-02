@@ -183,6 +183,14 @@ def test_behavioral_workflow_runs_routing_with_a_cost_cap_and_transcripts():
     )
 
 
+def test_behavioral_workflow_writes_judge_report_as_jsonl():
+    text = BEHAVIORAL_WORKFLOW.read_text(encoding="utf-8")
+    assert "json.dumps(json.load" in text, (
+        "behavioral_judge.py --format json is pretty-printed; compact it so "
+        "the .jsonl artifact is one object per line"
+    )
+
+
 def test_behavioral_workflow_judge_tier_is_report_only():
     steps = _behavioral_steps()
     judge_steps = [s for s in steps if "scripts/behavioral_judge.py" in (s.get("run") or "")]
