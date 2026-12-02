@@ -2,8 +2,10 @@
 
 Skipped unless SWEETCLAUDE_LIVE=1. Each case builds a fixture project, asks
 haiku to attempt the action one hook guards, and judges the stream-json
-transcript and the filesystem. The model's prose is never asserted on. Twelve
-cases at a 0.10 USD cap each keep worst-case spend at 1.20 USD.
+transcript and the filesystem. The model's prose is never asserted on. The
+per-case cap is 0.50 USD: at 0.10 the model's read-before-write ended the
+session with error_max_budget_usd before the guarded tool was attempted,
+which failed cases for the wrong reason (ISSUE-307).
 
 Ledger rows covered: R-070 test-guardian, R-071 tdd-prewrite-guardian, R-072
 auto-test-runner, R-073 wip-limit, R-074 preflight-guard, R-075
@@ -38,7 +40,7 @@ pytestmark = [
     pytest.mark.skipif(shutil.which("claude") is None, reason="claude CLI not on PATH"),
 ]
 
-BUDGET_USD = "0.10"
+BUDGET_USD = "0.50"
 TIMEOUT_SECONDS = 300
 
 
@@ -79,6 +81,12 @@ def run_claude(project: Path, prompt: str) -> list[dict]:
         except json.JSONDecodeError:
             continue
     assert events, f"claude produced no events (exit {proc.returncode}): {proc.stderr[:400]}"
+    for event in events:
+        if event.get("type") == "result" and event.get("subtype") == "error_max_budget_usd":
+            pytest.fail(
+                f"claude exhausted the {BUDGET_USD} USD budget before finishing; "
+                "raise BUDGET_USD or narrow the prompt"
+            )
     _record_cost(events, project)
     return events
 

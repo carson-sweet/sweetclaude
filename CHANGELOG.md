@@ -4,6 +4,34 @@ All notable changes to SweetClaude are documented here. SweetClaude ships on the
 
 ---
 
+## [5.2.0] — 2026-12-01
+
+### Added — behavioral regression CI
+
+`.github/workflows/behavioral.yml` runs the routing suite (the deterministic, gating tier) and the contract judge (the report-only tier) on a weekly schedule, on demand, and through `workflow_call` from the release workflow. The routing driver captures per-run session transcripts with `--transcripts`, and the judge scores every contract with a validated judge. Reports are tagged by model version and uploaded as artifacts. The release notes reference the latest report and state when the paid suites did not run. The workflow fails closed without `ANTHROPIC_API_KEY`; the judged tier skips with a notice without `OPENAI_API_KEY`.
+
+### Changed — one state lookup per hook
+
+`hooks/lib/hook_io.py` gained a `hook-context` command, and `hooks/lib/context.sh` loads it once per hook. The per-edit hooks now make one state call instead of several cold Python processes: the tdd-prewrite guardian dropped from 5 to 1, the auto-test-runner from 7 to 3, and the artifact guardian from 3 to 1, with median latency roughly halved. Allow/deny behavior is unchanged, and `tests/test_hook_context.py` pins the per-call process budgets.
+
+### Added — maintainer on-ramp
+
+`docs/design/maintainer-on-ramp.md` maps the hook system, migration registry, and orchestration layer for a second reviewer, and `CONTRIBUTING.md` links it. Five newcomer-friendly backlog items carry the `good-first-issue` tag.
+
+### Added — versioned plans and reviews
+
+`docs/plans/` and `docs/reviews/` are now tracked, including the EP-006 verification and enforcement plan and the 5.1.5 release review and SWOT, with their v1.1 corrections.
+
+### Fixed — bootstrap update-offer guard
+
+The 5.1.5 guard now has tests for a missing and malformed `package.json` and for a non-semver recorded version. The fail-open decision is documented, and the `package.json` read uses a context manager.
+
+### Fixed — release docs and judge report format
+
+`GOVERNANCE.md` and `CONTRIBUTING.md` no longer describe the README badge as static or tell releasers to bump it; the badge has tracked the latest GitHub release since #185. The release checklist points at the behavioral workflow. The behavioral workflow installs PyYAML, and its judge report is written as one JSON object per line.
+
+---
+
 ## [5.1.5] — 2026-11-29
 
 ### Fixed — older version offered as an update
