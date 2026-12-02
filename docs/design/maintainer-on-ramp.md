@@ -58,7 +58,7 @@ Guarding tests:
 
 - `tests/test-migrate-taxonomy-e2e.py`, `tests/test-migrate-taxonomy-execute.py`, `tests/test-migrate-taxonomy-plan.py`, and the other `tests/test-migrate-taxonomy-*.py` suites.
 - `tests/test_cache_taxonomy.py` and the cache suites.
-- `tests/test_migration_chain.py`-style chain coverage where present; run the whole `tests/` suite before proposing a registry change.
+- `tests/test-migrate-taxonomy-verify.py` for post-migration verification; run the whole `tests/` suite before proposing a registry change.
 
 ## Orchestration layer
 
