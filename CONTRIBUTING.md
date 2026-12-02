@@ -195,11 +195,12 @@ The release workflow publishes this section as the GitHub release notes. It copi
 
 ### 2. Bump the version
 
-Change the version in all three places:
+Change the version in both places:
 
 - `package.json` (`"version"`)
 - `.claude-plugin/plugin.json` (`"version"`)
-- the version badge near the top of `README.md` (the badge text and its `releases/tag/vX.Y.Z` link)
+
+The version badge near the top of `README.md` is a dynamic shields.io badge that tracks the latest GitHub release, so it needs no edit.
 
 Use semantic versioning with no prerelease suffix. The release workflow refuses `-beta`, `-rc` and `-alpha` tags.
 
@@ -215,6 +216,8 @@ python3 scripts/docs_claims_check.py
 ```
 
 The live suite and the routing suite drive real Claude Code sessions and cost money. Each caps its own spend: the live suite at 0.10 USD per case, and the routing suite at `--case-budget` per case and `--run-budget` per run. `tests/test_dashboard_ui.py` skips unless the checkout has `.sweetclaude/` project data, which this repository does not.
+
+The two paid suites also run in CI through `.github/workflows/behavioral.yml`: weekly, on demand with `gh workflow run behavioral.yml -f tier=full`, and by call from the release workflow. The release notes reference the latest report in `docs/testing/behavioral-e2e/` and state when the paid suites did not run.
 
 ### 4. Commit, push and tag
 

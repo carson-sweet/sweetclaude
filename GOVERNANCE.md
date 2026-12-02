@@ -56,7 +56,7 @@ When a co-maintainer joins, governance transitions to:
 
 SweetClaude uses semantic versioning. Version bumps are made by hand — there is no automatic version bump on commit. Releases are tagged on main. There is no separate release branch. The release steps, including the files to bump and the checks to run before tagging, are in [CONTRIBUTING.md](CONTRIBUTING.md#cutting-a-release).
 
-The version badge in `README.md` is static. Update its version number and release link as part of the version bump.
+The version badge in `README.md` is a dynamic shields.io badge that tracks the latest GitHub release. It updates itself when the release is published; there is no version to edit.
 
 ---
 
