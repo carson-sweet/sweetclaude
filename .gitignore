@@ -22,6 +22,10 @@ restore-config.sh
 !/docs/user-guide/**
 !/docs/design/
 !/docs/design/**
+!/docs/plans/
+!/docs/plans/**
+!/docs/reviews/
+!/docs/reviews/**
 !/docs/testing/
 /docs/testing/*
 !/docs/testing/behavioral-e2e/
